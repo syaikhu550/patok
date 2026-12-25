@@ -51,8 +51,8 @@ export function initDevice({ $, esc, nf, sheet, toast }) {
     await done;
   }
   // Versi baru terpasang di latar; dipakai setelah aplikasi dibuka ulang
-  const had = Boolean(navigator.serviceWorker?.controller);
-  navigator.serviceWorker?.addEventListener('controllerchange', () => { if (had) toast('Versi baru sudah terpasang. Tutup lalu buka lagi aplikasinya.'); });
+  let had = Boolean(navigator.serviceWorker?.controller);
+  navigator.serviceWorker?.addEventListener('controllerchange', () => { toast(had ? 'Versi baru sudah terpasang. Tutup lalu buka lagi aplikasinya.' : 'Aplikasi sudah tersimpan dan siap dipakai tanpa sinyal.'); had = true; });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {}); });
   render(); return { render };
 }
