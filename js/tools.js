@@ -129,7 +129,7 @@ export function initTools(ctx) {
   }
   async function photoSheet(p) {
     const u = URL.createObjectURL(p.blob);
-    const r = await sheet(`<h2>${when(p.t)}</h2><img class="shot" src="${u}" alt="${esc(p.note || 'Foto lapangan')}"><p>${esc(p.note)}</p><p>${hasPos(p) ? `${grid(p)} ± ${nf(p.acc, 1)} m` : 'Tanpa posisi'}</p>
+    const r = await sheet(`<h2>${when(p.t)}</h2><img class="shot" src="${u}" alt="${esc(p.note || 'Foto lapangan')}"><p>${esc(p.note)}</p><p>${hasPos(p) ? `${grid(p)} ± ${nf(p.acc, p.acc < 1 ? 3 : 1)} m` : 'Tanpa posisi'}</p>
       <div class="row"><button class="primary" value="dl">Unduh</button>${hasPos(p) ? '<button value="map">Lihat di peta</button>' : ''}<button value="del">Hapus</button><button value="">Tutup</button></div>`);
     URL.revokeObjectURL(u);
     if (r === 'dl') { download(p.blob, photoNames([p])[0], 'image/jpeg'); toast('Foto diunduh'); }
@@ -171,7 +171,7 @@ export function initTools(ctx) {
         const k = Math.min(515 / c.width, 285 / c.height), w = c.width * k, h = c.height * k;
         pdf.image(await bytesOf(await canvasBlob(c, 0.8)), c.width, c.height, 40, y, w, h);
         pdf.text(40, y + h + 15, `${i + 1}. ${when(p.t)}`, { bold: true });
-        pdf.text(40, y + h + 29, hasPos(p) ? `${grid(p)} ± ${nf(p.acc, 1)} m` : 'Tanpa posisi');
+        pdf.text(40, y + h + 29, hasPos(p) ? `${grid(p)} ± ${nf(p.acc, p.acc < 1 ? 3 : 1)} m` : 'Tanpa posisi');
         pdf.wrap(p.note, 515, 10).slice(0, 2).forEach((l, j) => pdf.text(40, y + h + 43 + j * 13, l));
         y += 365;
       }

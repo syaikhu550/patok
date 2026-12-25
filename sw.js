@@ -1,5 +1,5 @@
 // Naikkan VERSION setiap kali berkas aplikasi berubah.
-const VERSION = 'patok-v11';
+const VERSION = 'patok-v12';
 const TILES = 'patok-tiles';
 const MAX_TILES = 1500;
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/device.js', 'js/guide.js', 'js/icons.js', 'vendor/barlow/barlow-latin-400-normal.woff2', 'vendor/barlow/barlow-latin-500-normal.woff2', 'vendor/barlow/barlow-latin-600-normal.woff2', 'vendor/barlow/barlow-latin-700-normal.woff2', 'js/geo.js', 'js/io.js', 'js/store.js', 'js/tools.js', 'js/media.js', 'js/calc.js', 'js/checklists.js', 'js/plans.js', 'js/dxf.js', 'js/mbtiles.js', 'js/raster.js', 'js/survey.js', 'js/instruments.js', 'js/canal.js', 'js/rtk.js', 'js/forms.js', 'js/field.js', 'js/canalui.js', 'js/chart.js', 'js/surface.js', 'js/surfaceui.js', 'js/view3d.js', 'js/grid.js', 'js/geopdf.js', 'vendor/delaunator/delaunator.js', 'vendor/pdfjs/pdf.js', 'vendor/pdfjs/pdf.worker.js', 'vendor/pdfjs/wasm/openjpeg.wasm', 'vendor/pdfjs/wasm/jbig2.wasm', 'vendor/pdfjs/wasm/qcms_bg.wasm', 'vendor/geotiff/geotiff.js',
