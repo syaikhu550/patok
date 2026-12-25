@@ -5,6 +5,9 @@ import * as store from './store.js';
 import * as calc from './calc.js';
 import { addExif, zip, unzip, Pdf } from './media.js';
 import { TEMPLATES, STATUS } from './checklists.js';
+import { icon } from './icons.js';
+import { level } from './survey.js';
+import { renderGuide, chapterFor, chapterTitle } from './guide.js';
 
 export function initTools(ctx) {
   const { $, esc, nf, sheet, ask, toast, persist, download, pickFile } = ctx;
@@ -19,27 +22,44 @@ export function initTools(ctx) {
   const photoNames = (list) => { const used = new Set(); return list.map((p) => { const b = `foto_${stamp(p.t)}`; let n = b, k = 2; while (used.has(n)) n = `${b}_${k++}`; used.add(n); return `${n}.jpg`; }); };
 
   // ---------- Kerangka ----------
+  // Kelompok menu: [kunci, nama, keterangan]
   const MENU = [
-    ['wp', 'Waterpass', () => `${ctx.job.levels.length} buku ukur`], ['ts', 'Total station', () => `${ctx.job.stations.length} buku ukur`], ['poly', 'Poligon', () => `${ctx.job.traverses.length} poligon`],
-    ['rtk', 'RTK', () => (ctx.rtk ? `tersambung ke ${ctx.rtk.name}` : 'sambungkan atau impor CSV')], ['canal', 'Saluran irigasi', () => `${ctx.job.canals.length} saluran`],
-    ['surf', 'Permukaan dan kontur', () => `${ctx.job.surfaces.length} permukaan`], ['prof', 'Profil elevasi', () => 'potongan sepanjang garis atau jalur'], ['grid', 'Grid lokal', () => `${ctx.job.grids.length} kalibrasi`],
-    ['photo', 'Foto lapangan', () => `${photos.length} foto`], ['note', 'Catatan survei', () => `${ctx.job.notes.length} catatan`],
-    ['check', 'Checklist', () => `${ctx.job.checklists.length} checklist`], ['dxf', 'Gambar DXF', () => `${ctx.plans.count(true)} gambar`], ['raster', 'Peta offline', () => `${ctx.plans.count(false)} berkas`], ['level', 'Kompas dan klinometer', () => 'arah, kemiringan, strike/dip'],
-    ['sci', 'Kalkulator ilmiah', () => 'sin, DMS, akar, pangkat'], ['survey', 'Hitungan survei', () => 'azimut, polar, kemiringan'],
+    ['Alat ukur', [['wp', 'Waterpass', () => `${ctx.job.levels.length} buku ukur`], ['ts', 'Total station', () => `${ctx.job.stations.length} buku ukur`], ['rtk', 'RTK', () => (ctx.rtk ? `tersambung ke ${ctx.rtk.name}` : 'sambung atau impor CSV')], ['poly', 'Poligon', () => `${ctx.job.traverses.length} poligon`]]],
+    ['Saluran dan permukaan', [['canal', 'Saluran irigasi', () => `${ctx.job.canals.length} saluran`], ['surf', 'Permukaan dan kontur', () => `${ctx.job.surfaces.length} permukaan`], ['prof', 'Profil elevasi', () => 'sepanjang garis atau jalur'], ['grid', 'Grid lokal', () => `${ctx.job.grids.length} kalibrasi`]]],
+    ['Data lapangan', [['photo', 'Foto lapangan', () => `${photos.length} foto`], ['note', 'Catatan survei', () => `${ctx.job.notes.length} catatan`], ['check', 'Checklist', () => `${ctx.job.checklists.length} checklist`], ['dxf', 'Gambar DXF', () => `${ctx.plans.count(true)} gambar`], ['raster', 'Peta offline', () => `${ctx.plans.count(false)} berkas`]]],
+    ['Hitungan', [['level', 'Kompas dan klinometer', () => 'arah, kemiringan, strike/dip'], ['sci', 'Kalkulator ilmiah', () => 'sin, DMS, akar, pangkat'], ['survey', 'Hitungan survei', () => 'azimut, polar, kemiringan']]],
   ];
+  const NAMES = new Map(MENU.flatMap(([, l]) => l).map(([k, n]) => [k, n]));
+  // Langkah saluran dinyatakan selesai dari datanya, bukan dari tombol
+  function flow() {
+    const j = ctx.job, c = j.canals, st = [['pts', 'Titik', 'pts', j.points.some((p) => p.h !== null)], ['wp', 'Waterpass', 'wp', j.levels.some((b) => { const r = level(b); return r.f !== null && r.ok !== false; })],
+      ['canal', 'Rencana', 'dxf', c.some((x) => x.axis && x.design)], ['canal', 'Penampang', 'canal', c.some((x) => x.sections.length > 1)], ['stake', 'Stakeout', 'stake', j.points.some((p) => /^RENCANA_/.test(p.code))]], now = st.findIndex((x) => !x[3]);
+    return `<section class="flow"><b>Alur saluran irigasi</b><p>${now < 0 ? 'Semua langkah sudah ada datanya.' : `Berikutnya: ${st[now][1].toLowerCase()}.`}</p><div class="steps">${st.map(([k, n, ic, ok], i) => `<button class="step ${ok ? 'done' : i === now ? 'now' : ''}" data-step="${k}" aria-label="${n}, ${ok ? 'sudah ada' : 'belum ada'}"><i>${icon(ok ? 'tick' : ic)}</i>${n}</button>`).join('')}</div></section>`;
+  }
+  let chapter = null, from = null; // bab panduan yang terbuka, dan layar asal
   function open(v) {
     urls.forEach((u) => URL.revokeObjectURL(u)); urls = []; view = v; locked = null; ctx.plans.leave(); ctx.field.leave(); ctx.surf.leave();
-    const el = $('u-view');
+    const el = $('u-view'), band = (back, t, sub, help) => `<header class="band">${back ? `<button id="u-back">‹ ${back}</button>` : ''}<div><h1>${t}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${help ? '<button class="help" id="u-help" aria-label="Panduan layar ini"><svg><use href="#i-help"/></svg></button>' : ''}</header>`;
     if (!v) {
-      el.innerHTML = `<h1>Alat</h1><p>${esc(ctx.job.name)}</p>${MENU.map(([k, n, s]) => `<button class="item" data-v="${k}"><span><b>${n}</b><small>${s()}</small></span></button>`).join('')}`;
-      el.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => open(b.dataset.v); });
+      el.innerHTML = `${band('', 'Alat', ctx.job.name)}${flow()}<button class="wideitem hot" data-v="guide"><span class="chip">${icon('guide')}</span><span><b>Panduan pemakaian</b><small>Langkah tiap alat, bisa dibaca tanpa sinyal</small></span>${icon('next')}</button>
+        ${MENU.map(([g, l]) => `<h2 class="group">${g}</h2><div class="menu">${l.map(([k, n, s]) => `<button class="tile" data-v="${k}"><span class="chip">${icon(k)}</span><span><b>${n}</b><small>${esc(s())}</small></span></button>`).join('')}</div>`).join('')}`;
+      el.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => (b.dataset.v === 'guide' ? guide(null) : open(b.dataset.v)); });
+      el.querySelectorAll('[data-step]').forEach((b) => { b.onclick = () => { const k = b.dataset.step; if (k === 'pts') ctx.show('pts'); else if (k === 'stake') { if (ctx.job.points.some((p) => /^RENCANA_/.test(p.code))) ctx.show('map'); else open('canal'); } else open(k); }; });
+    } else if (v === 'guide') {
+      el.innerHTML = `${band(chapter ? 'Panduan' : from === null ? 'Alat' : 'Kembali', chapter ? chapterTitle(chapter) : 'Panduan', '')}<div id="u-body"></div>`;
+      $('u-back').onclick = () => { if (chapter && from === null) { chapter = null; open('guide'); } else leaveGuide(); };
+      if (chapter && from !== null) $('u-back').textContent = '‹ Kembali';
+      renderGuide($('u-body'), chapter, { esc, show: (id) => { chapter = id; from = null; open('guide'); }, go: (d) => { chapter = from = null; if (d.startsWith('tab:')) { view = null; ctx.show(d.slice(4)); } else open(d); } });
     } else {
-      el.innerHTML = `<button id="u-back">‹ Alat</button><h1>${MENU.find((m) => m[0] === v)[1]}</h1><div id="u-body"></div>`;
-      $('u-back').onclick = () => open(null);
+      el.innerHTML = `${band('Alat', NAMES.get(v), '', true)}<div id="u-body"></div>`;
+      $('u-back').onclick = () => open(null); $('u-help').onclick = () => guide(chapterFor(v), v);
       ({ wp: ctx.field.levelView, ts: ctx.field.tsView, poly: ctx.field.polyView, rtk: ctx.field.rtkView, canal: ctx.canal.view, surf: ctx.surf.surfView, prof: ctx.surf.profView, grid: ctx.surf.gridView, photo: photoView, note: noteView, check: checkView, dxf: ctx.plans.dxfView, raster: ctx.plans.rasterView, level: levelView, sci: sciView, survey: surveyView })[v]();
     }
     $('tab-tools').scrollTop = 0;
   }
+  // back: menu Alat atau 'tab:nama' tempat kembali; null berarti daftar bab
+  function guide(id, back = null) { chapter = id; from = back; open('guide'); }
+  function leaveGuide() { const b = from; chapter = from = null; if (b?.startsWith('tab:')) { view = null; ctx.show(b.slice(4)); } else open(b); }
   const again = () => { if (!$('tab-tools').hidden) open(view); };
 
   // ---------- Foto ----------
@@ -326,8 +346,8 @@ export function initTools(ctx) {
   }
 
   return {
-    async load() { photos = await store.jobPhotos(ctx.job.id).catch((e) => { console.error(e); return []; }); view = null; },
+    async load() { photos = await store.jobPhotos(ctx.job.id).catch((e) => { console.error(e); return []; }); view = chapter = from = null; },
     render: () => open(view), onTilt: () => { if (!locked) levelUpdate(); }, photoSheet, backup, restore,
-    get photos() { return photos.filter(hasPos); }, get view() { return view; },
+    get photos() { return photos.filter(hasPos); }, get view() { return view; }, guide,
   };
 }

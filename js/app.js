@@ -9,6 +9,7 @@ import { initCanal } from './canalui.js';
 import { initSurface } from './surfaceui.js';
 import { connectSerial, connectBle } from './rtk.js';
 import { QNAME } from './instruments.js';
+import { icon } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const L = window.L;
@@ -71,6 +72,13 @@ function show(tab) {
   if (tab === 'tools') tools.render();
 }
 document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => show(b.dataset.tab); });
+// Tombol panduan di layar mana pun membuka babnya, lalu bisa kembali ke layar itu
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-guide]'); if (!b) return;
+  const at = document.querySelector('.tab:not([hidden])').id.slice(4); tools.guide(b.dataset.guide, `tab:${at}`); show('tools');
+});
+// Lembar isian di HP ikut naik saat papan ketik terbuka (Safari tidak melakukannya sendiri)
+window.visualViewport?.addEventListener('resize', () => document.documentElement.style.setProperty('--kb', `${Math.max(0, Math.round(innerHeight - visualViewport.height - visualViewport.offsetTop))}px`));
 
 // ---------- Pilihan sistem koordinat ----------
 const opt = (v, t) => `<option value="${v}">${t}</option>`;
@@ -422,7 +430,8 @@ function renderList() {
   const q = $('q').value.toLowerCase(), crs = io.jobCrs(job);
   const pts = job.points.map((p, i) => [p, i]).filter(([p]) => `${p.name} ${p.code}`.toLowerCase().includes(q));
   const sh = job.shapes.map((s, i) => [s, i]).filter(([s]) => s.name.toLowerCase().includes(q) && s !== track?.shape);
-  let h = `<p>${esc(job.name)} · ${job.points.length} titik, ${job.shapes.length} garis · ${io.crsLabel(crs)}</p>`;
+  document.querySelector('.bjob').textContent = job.name;
+  let h = `<p>${job.points.length} titik, ${job.shapes.length} garis · ${io.crsLabel(crs)}</p>`;
   h += sh.map(([s, i]) => `<button class="item" data-s="${i}"><span><b>${esc(s.name)}</b><small>${shapeInfo(s)}</small></span></button>`).join('');
   h += pts.slice(0, 300).map(([p, i]) => { const c = geo.project(p.lat, p.lon, crs); return `<button class="item" data-p="${i}"><span><b>${esc(p.name)}</b><small>E ${nf(c.e, 2)} &nbsp; N ${nf(c.n, 2)}</small></span><em>${esc(p.code)}</em></button>`; }).join('');
   if (pts.length > 300) h += `<p>Menampilkan 300 dari ${pts.length} titik. Pakai pencarian untuk mempersempit.</p>`;
@@ -534,6 +543,9 @@ async function useJob(j) {
 }
 async function renderJobs() {
   device.render();
+  const files = job.levels.length + job.stations.length + job.traverses.length, blank = !job.points.length && !job.shapes.length && !files && !job.canals.length;
+  $('j-now').innerHTML = `<section class="active-job"><b>${esc(job.name)}</b><small>${geo.crsName(job.crs)} · Job yang sedang dibuka</small><div class="nums"><span><strong>${job.points.length}</strong>titik</span><span><strong>${files}</strong>buku ukur</span><span><strong>${job.canals.length}</strong>saluran</span></div></section>
+    ${blank ? `<button class="wideitem hot" data-guide="mulai"><span class="chip">${icon('guide')}</span><span><b>Baru pertama kali?</b><small>Baca mulai cepat, lima langkah pertama</small></span>${icon('next')}</button>` : ''}`;
   $('jobs').innerHTML = [...jobs].sort((a, b) => b.updatedAt - a.updatedAt).map((j) => `<button class="item ${j === job ? 'on' : ''}" data-id="${j.id}"><span><b>${esc(j.name)}</b><small>${j.points.length} titik, ${j.shapes.length} garis · ${geo.crsName(j.crs)}</small></span><em>${j === job ? 'Aktif' : ''}</em></button>`).join('');
   const kept = await navigator.storage?.persisted?.();
   $('storage').textContent = kept ? 'Penyimpanan permanen aktif.' : 'Browser bisa menghapus data saat memori penuh. Pasang aplikasi ke layar utama agar lebih aman.';
@@ -601,7 +613,7 @@ const field = initField(fieldCtx), canal = initCanal(fieldCtx), surf = initSurfa
 const tools = initTools({
   plans, field, canal, surf,
   $, esc, nf, sheet, ask, toast, persist, download, pickFile, startGps, startSensors, waiters,
-  redraw: () => drawData(), goTo: (p) => { show('map'); follow(false); map.setView(latlng(p), 18); },
+  show, redraw: () => drawData(), goTo: (p) => { show('map'); follow(false); map.setView(latlng(p), 18); },
   get job() { return job; }, get fix() { return fix; }, get rtk() { return rtk; }, get heading() { return heading; }, get tilt() { return tilt; },
 });
 try { jobs = await store.allJobs(); } catch (e) { console.error(e); toast('Penyimpanan tidak tersedia. Data tidak akan tersimpan.'); }

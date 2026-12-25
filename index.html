@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Patok</title>
 <meta name="description" content="Alat lapangan survei: waterpass, total station, RTK, dan saluran irigasi. Bekerja tanpa sinyal.">
 <meta name="apple-mobile-web-app-title" content="Patok">
@@ -23,6 +23,10 @@
   <symbol id="i-tools" viewBox="0 0 24 24"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></symbol>
   <symbol id="i-gps" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></symbol>
   <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9.5 9 5 9-5"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><path d="M9 9.2a3.100 3.100 0 1 1 4.500 2.900c-1 .5-1.500 1.100-1.500 2.200M12 17.800h.01"/></symbol>
+  <symbol id="i-track" viewBox="0 0 24 24"><path d="M5 19.500c5 0 3-7 8-7s3-8 7-8M5 19.500h.01M20 4.500h.01"/></symbol>
+  <symbol id="i-draw" viewBox="0 0 24 24"><path d="M4 20l1-4.500L16 4.500 19.500 8 8.500 19zM13.500 7l3.500 3.500"/></symbol>
+  <symbol id="i-stake" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7"/></symbol>
   <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
 </svg>
 
@@ -38,13 +42,14 @@
       <button id="b-gps" aria-label="Ke posisi saya"><svg><use href="#i-gps"/></svg></button>
       <button id="b-layer" aria-label="Ganti peta dasar"><svg><use href="#i-layers"/></svg></button>
       <button id="b-fit" aria-label="Tampilkan semua data Job"><svg><use href="#i-fit"/></svg></button>
+      <button data-guide="peta" aria-label="Panduan Peta"><svg><use href="#i-help"/></svg></button>
     </div>
     <div class="dock">
       <div id="d-main" class="row">
-        <button id="b-point" class="primary">Rekam titik</button>
-        <button id="b-track">Jalur</button>
-        <button id="b-draw">Gambar</button>
-        <button id="b-stake">Stakeout</button>
+        <button id="b-point" class="primary"><svg><use href="#i-pts"/></svg>Rekam titik</button>
+        <button id="b-track"><svg><use href="#i-track"/></svg>Jalur</button>
+        <button id="b-draw"><svg><use href="#i-draw"/></svg>Gambar</button>
+        <button id="b-stake"><svg><use href="#i-stake"/></svg>Stakeout</button>
       </div>
       <div id="d-track" class="panel" hidden>
         <div><b>Merekam jalur</b><p id="t-info"></p></div>
@@ -69,14 +74,14 @@
   </section>
 
   <section id="tab-pts" class="tab page" hidden>
-    <h1>Titik dan garis</h1>
+    <header class="band"><div><h1>Titik dan garis</h1><p class="bjob"></p></div><button class="help" data-guide="titik" aria-label="Panduan layar ini"><svg><use href="#i-help"/></svg></button></header>
     <div class="row"><button id="b-import" class="primary">Impor titik</button><button id="b-export">Ekspor</button></div>
     <label class="field">Cari<input id="q" type="search" placeholder="Nama atau kode"></label>
     <div id="list"></div>
   </section>
 
   <section id="tab-conv" class="tab page" hidden>
-    <h1>Konversi koordinat</h1>
+    <header class="band"><div><h1>Konversi koordinat</h1><p>UTM, TM-3, MGRS, lintang/bujur</p></div><button class="help" data-guide="konversi" aria-label="Panduan layar ini"><svg><use href="#i-help"/></svg></button></header>
     <div class="seg" id="c-mode" role="group" aria-label="Jenis masukan">
       <button data-m="ll" aria-pressed="true">Lintang/Bujur</button><button data-m="en" aria-pressed="false">UTM / TM-3</button><button data-m="mgrs" aria-pressed="false">MGRS</button>
     </div>
@@ -104,10 +109,12 @@
   <section id="tab-tools" class="tab page" hidden><div id="u-view"></div></section>
 
   <section id="tab-job" class="tab page" hidden>
-    <h1>Job</h1>
+    <header class="band"><div><h1>Job</h1><p>Satu Job untuk satu pekerjaan</p></div><button class="help" data-guide="job" aria-label="Panduan layar ini"><svg><use href="#i-help"/></svg></button></header>
+    <div id="j-now"></div>
     <div class="row"><button id="j-new" class="primary">Job baru</button><button id="j-import">Buka cadangan</button></div>
+    <h2 id="j-h">Semua Job</h2>
     <div id="jobs"></div>
-    <p id="storage"></p>
+    <p id="storage" class="fine"></p>
     <div id="app-box"></div>
     <p class="fine">Data hanya tersimpan di perangkat ini. Unduh cadangan secara berkala. Posisi GPS ponsel bersifat perkiraan dan bukan pengganti GNSS geodetik atau total station. DGN95 dianggap sama dengan WGS84; tinggi berasal dari GPS dan bukan tinggi muka laut.</p>
   </section>
