@@ -3,7 +3,7 @@ import * as geo from './geo.js';
 import * as io from './io.js';
 import * as store from './store.js';
 import * as calc from './calc.js';
-import { addExif, zip, unzip, Pdf } from './media.js';
+import { addExif, exifTime, zip, unzip, Pdf } from './media.js';
 import { TEMPLATES, STATUS } from './checklists.js';
 import { icon } from './icons.js';
 import { level } from './survey.js';
@@ -69,50 +69,62 @@ export function initTools(ctx) {
     c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c;
   }
-  function drawStamp(c, lines) {
-    const g = c.getContext('2d');
-    let s = Math.round(Math.max(c.width, c.height) / 55); g.font = `600 ${s}px sans-serif`;
-    const widest = Math.max(...lines.map((l) => g.measureText(l).width)), room = c.width - 2 * s;
-    if (widest > room) { s = Math.max(10, Math.floor((s * room) / widest)); g.font = `600 ${s}px sans-serif`; }
-    const h = lines.length * s * 1.35 + s;
-    g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, c.height - h, c.width, h);
-    g.fillStyle = '#fff'; g.textBaseline = 'top';
-    lines.forEach((l, i) => g.fillText(l, s, c.height - h + s * 0.6 + i * s * 1.35, room));
+  // ---------- Timestamp di foto ----------
+  const SIZE = { kecil: 0.75, sedang: 1, besar: 1.35 };
+  const stampPref = () => { try { const q = JSON.parse(localStorage.getItem('patok-stamp')); return { on: q.on !== false, pos: q.pos !== false, job: q.job !== false, size: SIZE[q.size] ? q.size : 'sedang' }; } catch { return { on: true, pos: true, job: true, size: 'sedang' }; } };
+  const zone = (t) => new Date(t).toLocaleTimeString('id-ID', { timeZoneName: 'short' }).split(' ').at(-1);
+  // Isi: jam besar, tanggal lengkap, lalu posisi, Job, dan catatan
+  function stampLines(p, o) {
+    const d = new Date(p.t), out = []; if (o.pos && hasPos(p)) out.push(grid(p), `${p.lat.toFixed(6)}, ${p.lon.toFixed(6)} ± ${nf(p.acc, p.acc < 1 ? 3 : 1)} m`, [p.q && p.h !== null ? `Z ${nf(p.h, 3)} m` : '', p.heading === null ? '' : `Arah ${nf(p.heading, 0)}°`].filter(Boolean).join(' · '));
+    if (o.job) out.push(ctx.job.name); if (p.note) out.push(p.note);
+    return { time: `${d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).replace(/\./g, ':')} ${zone(p.t)}`, date: d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), lines: out.filter(Boolean) };
+  }
+  function drawStamp(c, { time, date, lines }, size) {
+    const g = c.getContext('2d'), F = (w, s) => `${w} ${s}px Barlow, sans-serif`, short = Math.min(c.width, c.height), s = (short / 27) * SIZE[size], pad = short / 28, room = c.width - 2 * pad - s;
+    const fit = (t, w, z) => { g.font = F(w, z); const m = g.measureText(t).width; return m > room ? (z * room) / m : z; };
+    const wrap = (t) => { g.font = F(500, s); const out = ['']; for (const w of t.split(/\s+/)) { const n = `${out.at(-1)} ${w}`.trim(); if (out.at(-1) && g.measureText(n).width > room) out.push(w); else out[out.length - 1] = n; } return out.slice(0, 3); };
+    const rows = [[time, 700, fit(time, 700, s * 2.3)], [date, 600, fit(date, 600, s * 1.25)], ...lines.flatMap(wrap).map((t) => [t, 500, fit(t, 500, s)])], h = rows.reduce((a, r) => a + r[2] * 1.28, 0), top = c.height - pad - h;
+    const sh = g.createLinearGradient(0, top - pad * 2.5, 0, c.height); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(0.35, 'rgba(0,0,0,.55)'); sh.addColorStop(1, 'rgba(0,0,0,.72)'); g.fillStyle = sh; g.fillRect(0, top - pad * 2.5, c.width, c.height);
+    g.fillStyle = '#ffd21f'; g.fillRect(pad, top, Math.max(2, s * 0.22), h); // garis kuning seperti patok
+    g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = s * 0.18; let y = top; for (const [t, w, z] of rows) { g.font = F(w, z); g.fillText(t, pad + s * 0.7, y + z * 0.64); y += z * 1.28; } g.shadowBlur = 0;
   }
   async function takePhoto() {
     ctx.startGps();
     const f = await pickFile('image/*', true); if (!f) return;
     let bmp; try { bmp = await createImageBitmap(f); } catch { toast('Foto tidak terbaca. Pakai JPEG atau PNG.'); return; }
-    const t = f.lastModified || Date.now();
-    const recent = Date.now() - t < 120000; // foto galeri lama tidak boleh diberi posisi sekarang
-    let pos = null, heading = ctx.heading, note = '', withPos, withStamp;
-    const preview = URL.createObjectURL(f);
-    const r = await sheet(`<h2>Simpan foto</h2><img class="shot" src="${preview}" alt="Pratinjau foto"><p id="f-pos"></p>
-      <label class="tick"><input type="checkbox" id="f-use" ${recent ? 'checked' : ''}>Pakai posisi GPS sekarang</label>${recent ? '' : '<p>Foto ini bukan baru diambil, jadi posisinya mungkin berbeda.</p>'}
-      <label class="tick"><input type="checkbox" id="f-stamp" checked>Cetak keterangan di foto</label>
-      <label class="field">Catatan<input id="f-note" maxlength="120"></label>
-      <div class="row"><button value="">Batal</button><button class="primary" id="f-ok" value="ok">Simpan foto</button></div>`, (d) => {
+    await Promise.all([500, 600, 700].map((w) => document.fonts?.load(`${w} 20px Barlow`).catch(() => {})));
+    const taken = exifTime(new Uint8Array(await f.slice(0, 262144).arrayBuffer())), t = taken || f.lastModified || Date.now();
+    const recent = Math.abs(Date.now() - t) < 120000; // foto galeri lama tidak boleh diberi posisi sekarang
+    const small = scaled(bmp, 1000), o = stampPref(); let pos = null, heading = ctx.heading, note = '', withPos = false;
+    const make = () => ({ t, note, lat: null, lon: null, h: null, acc: null, heading: null, ...(withPos && pos ? { lat: pos.lat, lon: pos.lon, h: pos.h, acc: pos.acc, heading, ...(pos.q ? { q: pos.q } : {}) } : {}) });
+    const r = await sheet(`<h2>Simpan foto</h2><canvas class="shot" id="f-pre" width="${small.width}" height="${small.height}" role="img" aria-label="Pratinjau foto dengan timestamp"></canvas><p id="f-pos"></p>${recent ? '' : `<p>Foto ini diambil ${when(t)}${taken ? '' : ' (menurut berkasnya)'}. Timestamp memakai waktu itu, bukan waktu sekarang.</p>`}
+      <label class="tick"><input type="checkbox" id="f-stamp" ${o.on ? 'checked' : ''}>Cetak timestamp di foto</label>
+      <div id="f-opt"><div class="seg" id="f-size" role="group" aria-label="Ukuran timestamp">${Object.keys(SIZE).map((k) => `<button type="button" data-k="${k}" aria-pressed="${k === o.size}">${k[0].toUpperCase()}${k.slice(1)}</button>`).join('')}</div>
+      <label class="tick"><input type="checkbox" id="f-spos" ${o.pos ? 'checked' : ''}>Tampilkan koordinat</label><label class="tick"><input type="checkbox" id="f-sjob" ${o.job ? 'checked' : ''}>Tampilkan nama Job</label></div>
+      <label class="tick"><input type="checkbox" id="f-use" ${recent ? 'checked' : ''}><span>Pakai posisi GPS sekarang${recent ? '' : '<br><small>Matikan bila Anda sudah tidak di lokasi foto</small>'}</span></label>
+      <label class="field">Catatan<input id="f-note" maxlength="120" placeholder="mis. STA 0+050 tanggul kiri"></label>
+      <div class="row stick"><button value="">Batal</button><button class="primary" id="f-ok" value="ok">Simpan foto</button></div>`, (d) => {
       const upd = () => {
         if (ctx.fix) { pos = { ...ctx.fix }; heading = ctx.heading; }
-        const on = $('f-use').checked;
-        $('f-pos').textContent = !on ? 'Foto disimpan tanpa posisi.' : pos ? `${grid(pos)} ± ${nf(pos.acc, 1)} m` : 'Menunggu GPS… Bila disimpan sekarang, foto tidak punya posisi.';
+        withPos = $('f-use').checked; note = $('f-note').value.trim(); Object.assign(o, { on: $('f-stamp').checked, pos: $('f-spos').checked, job: $('f-sjob').checked }); $('f-opt').hidden = !o.on;
+        $('f-pos').textContent = !withPos ? 'Foto disimpan tanpa posisi.' : pos ? `${grid(pos)} ± ${nf(pos.acc, pos.acc < 1 ? 3 : 1)} m` : 'Menunggu GPS… Bila disimpan sekarang, foto tidak punya posisi.';
+        const c = $('f-pre'); c.getContext('2d').drawImage(small, 0, 0); if (o.on) drawStamp(c, stampLines(make(), o), o.size);
       };
-      d.upd = upd; upd(); ctx.waiters.add(upd); $('f-use').onchange = upd;
-      $('f-ok').onclick = () => { note = $('f-note').value.trim(); withPos = $('f-use').checked && pos; withStamp = $('f-stamp').checked; };
+      d.upd = upd; upd(); ctx.waiters.add(upd); for (const id of ['f-use', 'f-stamp', 'f-spos', 'f-sjob']) $(id).onchange = upd; $('f-note').oninput = upd;
+      $('f-size').onclick = (e) => { const k = e.target.dataset.k; if (!k) return; o.size = k; for (const b of $('f-size').children) b.setAttribute('aria-pressed', String(b === e.target)); upd(); };
+      $('f-ok').onclick = upd;
     });
-    ctx.waiters.delete($('dlg').upd); URL.revokeObjectURL(preview);
-    if (r !== 'ok') return;
+    ctx.waiters.delete($('dlg').upd);
+    if (r !== 'ok') { bmp.close(); return; }
+    localStorage.setItem('patok-stamp', JSON.stringify(o));
     try {
       const c = scaled(bmp, 2560); bmp.close();
-      const p = { id: store.uid(), jobId: ctx.job.id, t, note, pw: c.width, ph: c.height, lat: null, lon: null, h: null, acc: null, heading: null };
-      if (withPos) Object.assign(p, { lat: pos.lat, lon: pos.lon, h: pos.h, acc: pos.acc, heading });
-      if (withStamp) {
-        drawStamp(c, [`${ctx.job.name}${note ? ` – ${note}` : ''}`, when(t), ...(withPos ? [grid(p), `${p.lat.toFixed(6)}, ${p.lon.toFixed(6)} ± ${nf(p.acc, 1)} m${p.heading === null ? '' : ` · arah ${nf(p.heading, 0)}°`}`] : [])]);
-      }
+      const p = { id: store.uid(), jobId: ctx.job.id, pw: c.width, ph: c.height, ...make() };
+      if (o.on) drawStamp(c, stampLines(p, o), o.size);
       const jpg = await bytesOf(await canvasBlob(c, 0.88));
       p.blob = new Blob([addExif(jpg, { ...p, text: `${ctx.job.name}${note ? ` - ${note}` : ''}` })], { type: 'image/jpeg' });
       p.thumb = await canvasBlob(scaled(c, 240), 0.7);
-      await store.savePhoto(p); photos.unshift(p); ctx.redraw(); again(); toast(withPos ? 'Foto tersimpan dengan posisi' : 'Foto tersimpan tanpa posisi');
+      await store.savePhoto(p); photos.unshift(p); ctx.redraw(); again(); toast(hasPos(p) ? 'Foto tersimpan dengan posisi' : 'Foto tersimpan tanpa posisi');
     } catch (e) { console.error(e); toast('Foto gagal disimpan. Periksa ruang penyimpanan.'); }
   }
   async function photoSheet(p) {
@@ -126,7 +138,7 @@ export function initTools(ctx) {
   }
   function photoView() {
     $('u-body').innerHTML = `<div class="row"><button id="f-new" class="primary">Ambil foto</button><button id="f-pdf" ${photos.length ? '' : 'disabled'}>Laporan PDF</button><button id="f-zip" ${photos.length ? '' : 'disabled'}>Unduh semua</button></div>
-      <div class="shots">${photos.map((p, i) => `<button data-i="${i}" aria-label="Foto ${esc(p.note || when(p.t))}"><img src="${url(p.thumb)}" alt="" loading="lazy">${hasPos(p) ? '' : '<small>tanpa posisi</small>'}</button>`).join('')}</div>${photos.length ? '' : '<p>Belum ada foto di Job ini.</p>'}`;
+      <div class="shots">${photos.map((p, i) => `<button data-i="${i}" aria-label="Foto ${esc(p.note || when(p.t))}"><img src="${url(p.thumb)}" alt="" loading="lazy"><small>${new Date(p.t).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${hasPos(p) ? '' : '<br>tanpa posisi'}</small></button>`).join('')}</div>${photos.length ? '' : '<p>Belum ada foto di Job ini.</p>'}`;
     $('f-new').onclick = takePhoto; $('f-pdf').onclick = photoReport; $('f-zip').onclick = photoZip;
     $('u-body').querySelectorAll('[data-i]').forEach((b) => { b.onclick = () => photoSheet(photos[b.dataset.i]); });
   }

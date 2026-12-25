@@ -56,6 +56,25 @@ export function addExif(jpeg, m) {
   return concat([jpeg.subarray(0, 2), Uint8Array.from([0xff, 0xe1, len >> 8, len & 255, 0x45, 0x78, 0x69, 0x66, 0, 0]), tiff, jpeg.subarray(2)]);
 }
 
+// Waktu pengambilan dari EXIF kamera (jam setempat), atau null
+export function exifTime(b) {
+  try {
+    if (b[0] !== 0xff || b[1] !== 0xd8) return null; const v = new DataView(b.buffer, b.byteOffset, b.byteLength); let o = 2;
+    while (o + 10 < b.length && b[o] === 0xff) {
+      const len = v.getUint16(o + 2);
+      if (b[o + 1] === 0xe1 && v.getUint32(o + 4) === 0x45786966) {
+        const T = o + 10, le = v.getUint16(T) === 0x4949, u16 = (p) => v.getUint16(p, le), u32 = (p) => v.getUint32(p, le);
+        const find = (at, tag) => { const n = u16(T + at); for (let i = 0; i < n; i++) { const e = T + at + 2 + i * 12; if (u16(e) === tag) return e; } return 0; };
+        const ifd = u32(T + 4), sub = find(ifd, 0x8769), e = (sub && find(u32(sub + 8), 0x9003)) || find(ifd, 0x0132); if (!e) return null;
+        const at = T + u32(e + 8), m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(String.fromCharCode(...b.subarray(at, at + 19))); if (!m) return null;
+        const t = new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime(); return t > 9466848e5 && t < Date.now() + 864e5 ? t : null;
+      }
+      if (b[o + 1] === 0xda) return null; o += 2 + len;
+    }
+  } catch { /* EXIF rusak */ }
+  return null;
+}
+
 // ---------- ZIP ----------
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; });
 const crc32 = (b) => { let c = -1; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };

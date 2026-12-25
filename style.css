@@ -143,3 +143,5 @@ details{background:var(--card);border:1px solid var(--line);border-radius:var(--
 mark{background:#ffe680;color:inherit;border-radius:3px}
 #j-now>.wideitem{margin-bottom:12px}.active-job small{color:var(--soft);font-size:15px}
 @media(max-width:399px){.step{font-size:12.5px}}
+canvas.shot{max-height:42dvh;width:auto;height:auto}#f-opt .seg{margin:4px 0}
+dialog .stick{position:sticky;bottom:calc(-20px - var(--sb));background:var(--card);margin:12px -20px 0;padding:10px 20px calc(12px + var(--sb));box-shadow:0 -1px 0 var(--line)}@media(min-width:600px){dialog .stick{bottom:-20px}}
