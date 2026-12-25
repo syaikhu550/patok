@@ -64,6 +64,7 @@ function download(text, name, mime) {
 
 // ---------- Tab ----------
 function show(tab) {
+  if (tab !== 'tools') $('gd-v')?.pause();
   document.querySelectorAll('.tab').forEach((t) => { t.hidden = t.id !== `tab-${tab}`; });
   document.querySelectorAll('nav button').forEach((b) => (b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   if (tab === 'map') map.invalidateSize();

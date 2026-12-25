@@ -1,5 +1,6 @@
 // Panduan tertulis di dalam aplikasi. Isinya statis, jadi terbaca tanpa sinyal.
 import { icon } from './icons.js';
+import { renderVideo, markFor } from './video.js';
 
 const p = (s) => `<p>${s}</p>`, h = (s) => `<h3>${s}</h3>`, li = (a) => a.map((s) => `<li>${s}</li>`).join('');
 const ol = (...a) => `<ol>${li(a)}</ol>`, ul = (...a) => `<ul>${li(a)}</ul>`, faq = (q, a) => `<details><summary>${q}</summary><p>${a}</p></details>`;
@@ -29,6 +30,7 @@ export const CHAPTERS = [
       + tip('Tombol <b>?</b> di pojok kanan atas tiap layar membuka panduan untuk layar itu.')
       + h('Sebelum berangkat ke lapangan') + ul('Tab Job → <b>Periksa perangkat</b>. Pastikan "Siap tanpa sinyal" tercentang.', 'Buka daerah kerja di Peta selagi ada internet supaya petanya tersimpan.', 'Isi baterai penuh. GPS dan layar yang terus menyala cepat menghabiskan daya.')
       + warn('Data hanya tersimpan di HP ini. Menghapus data browser atau aplikasi ikut menghapus semua Job.')],
+    ['video', 'play', 'Video tutorial', '15 bab, 11 menit', null, () => ''],
     ['alur', 'canal', 'Alur saluran irigasi', 'Dari BM sampai patok', 'tab:tools', () => p('Urutan yang umum dipakai. Langkah yang sudah ada datanya tercentang di puncak tab Alat.') + ol(
       '<b>Titik dan BM.</b> Impor atau rekam BM dan titik as saluran. Beri kode yang sama untuk titik sejenis, misalnya <b>AS</b> untuk as, <b>TKI</b> dan <b>TKA</b> untuk tepi tanggul kiri dan kanan.',
       '<b>Waterpass.</b> Ukur elevasi dari BM. Isi STA dan offset pada bacaan tengah supaya langsung menjadi penampang.',
@@ -115,6 +117,7 @@ export const chapterFor = (v) => ALIAS[v] || (FLAT.has(v) ? v : 'mulai');
 const plain = (h2) => h2.replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 // go(tujuan) membuka menu atau tab; show(id) membuka bab
+let seek = null; // detik yang diminta dari bab tertulis
 export function renderGuide(box, id, { esc, go, show }) {
   const row = ([k, ic, t, s], extra = '') => `<button class="wideitem" data-ch="${k}"><span class="chip">${icon(ic)}</span><span><b>${t}</b><small>${extra || s}</small></span>${icon('next')}</button>`;
   const bind = (el) => el.querySelectorAll('[data-ch]').forEach((b) => { b.onclick = () => show(b.dataset.ch); });
@@ -130,8 +133,10 @@ export function renderGuide(box, id, { esc, go, show }) {
     };
     return;
   }
-  const keys = [...FLAT.keys()], nx = FLAT.get(keys[keys.indexOf(id) + 1]), dest = { 'tab:job': 'Buka Job', 'tab:tools': 'Buka Alat', 'tab:map': 'Buka Peta', 'tab:pts': 'Buka Titik', 'tab:conv': 'Buka Konversi' }[c[4]] || (c[4] && `Buka ${c[2]}`);
-  box.innerHTML = `<div class="guide">${c[5]()}</div>${c[4] ? `<button class="primary wide" id="gd-go">${{ photo: 'Buka Foto lapangan', survey: 'Buka Hitungan survei' }[c[4]] || dest}</button>` : ''}${nx ? `<h2 class="group">Bab berikutnya</h2>${row(nx)}` : ''}`;
+  if (id === 'video') { const t = seek; seek = null; renderVideo(box, t); return; }
+  const at = markFor(id), keys = [...FLAT.keys()].filter((k) => k !== 'video'), nx = FLAT.get(keys[keys.indexOf(id) + 1]), dest = { 'tab:job': 'Buka Job', 'tab:tools': 'Buka Alat', 'tab:map': 'Buka Peta', 'tab:pts': 'Buka Titik', 'tab:conv': 'Buka Konversi' }[c[4]] || (c[4] && `Buka ${c[2]}`);
+  box.innerHTML = `${at === undefined ? '' : `<button class="watch" id="gd-w">${icon('play')}<span>Tonton di video</span><small>menit ${Math.floor(at / 60)}:${String(Math.floor(at % 60)).padStart(2, '0')}</small></button>`}<div class="guide">${c[5]()}</div>${c[4] ? `<button class="primary wide" id="gd-go">${{ photo: 'Buka Foto lapangan', survey: 'Buka Hitungan survei' }[c[4]] || dest}</button>` : ''}${nx ? `<h2 class="group">Bab berikutnya</h2>${row(nx)}` : ''}`;
+  if (at !== undefined) box.querySelector('#gd-w').onclick = () => { seek = at; show('video'); };
   if (c[4]) box.querySelector('#gd-go').onclick = () => go(c[4]); bind(box);
 }
 export const chapterTitle = (id) => FLAT.get(id)?.[2];

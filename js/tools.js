@@ -36,7 +36,7 @@ export function initTools(ctx) {
       ['canal', 'Rencana', 'dxf', c.some((x) => x.axis && x.design)], ['canal', 'Penampang', 'canal', c.some((x) => x.sections.length > 1)], ['stake', 'Stakeout', 'stake', j.points.some((p) => /^RENCANA_/.test(p.code))]], now = st.findIndex((x) => !x[3]);
     return `<section class="flow"><b>Alur saluran irigasi</b><p>${now < 0 ? 'Semua langkah sudah ada datanya.' : `Berikutnya: ${st[now][1].toLowerCase()}.`}</p><div class="steps">${st.map(([k, n, ic, ok], i) => `<button class="step ${ok ? 'done' : i === now ? 'now' : ''}" data-step="${k}" aria-label="${n}, ${ok ? 'sudah ada' : 'belum ada'}"><i>${icon(ok ? 'tick' : ic)}</i>${n}</button>`).join('')}</div></section>`;
   }
-  let chapter = null, from = null; // bab panduan yang terbuka, dan layar asal
+  let prior = null, chapter = null, from = null; // bab panduan yang terbuka, dan layar asal
   function open(v) {
     urls.forEach((u) => URL.revokeObjectURL(u)); urls = []; view = v; locked = null; ctx.plans.leave(); ctx.field.leave(); ctx.surf.leave();
     const el = $('u-view'), band = (back, t, sub, help) => `<header class="band">${back ? `<button id="u-back">‹ ${back}</button>` : ''}<div><h1>${t}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${help ? '<button class="help" id="u-help" aria-label="Panduan layar ini"><svg><use href="#i-help"/></svg></button>' : ''}</header>`;
@@ -47,9 +47,9 @@ export function initTools(ctx) {
       el.querySelectorAll('[data-step]').forEach((b) => { b.onclick = () => { const k = b.dataset.step; if (k === 'pts') ctx.show('pts'); else if (k === 'stake') { if (ctx.job.points.some((p) => /^RENCANA_/.test(p.code))) ctx.show('map'); else open('canal'); } else open(k); }; });
     } else if (v === 'guide') {
       el.innerHTML = `${band(chapter ? 'Panduan' : from === null ? 'Alat' : 'Kembali', chapter ? chapterTitle(chapter) : 'Panduan', '')}<div id="u-body"></div>`;
-      $('u-back').onclick = () => { if (chapter && from === null) { chapter = null; open('guide'); } else leaveGuide(); };
+      $('u-back').onclick = () => { if (prior) { chapter = prior; prior = null; open('guide'); } else if (chapter && from === null) { chapter = null; open('guide'); } else leaveGuide(); };
       if (chapter && from !== null) $('u-back').textContent = '‹ Kembali';
-      renderGuide($('u-body'), chapter, { esc, show: (id) => { chapter = id; from = null; open('guide'); }, go: (d) => { chapter = from = null; if (d.startsWith('tab:')) { view = null; ctx.show(d.slice(4)); } else open(d); } });
+      renderGuide($('u-body'), chapter, { esc, show: (id) => { prior = id === 'video' && chapter ? chapter : null; if (id !== 'video') from = null; chapter = id; open('guide'); }, go: (d) => { chapter = from = null; if (d.startsWith('tab:')) { view = null; ctx.show(d.slice(4)); } else open(d); } });
     } else {
       el.innerHTML = `${band('Alat', NAMES.get(v), '', true)}<div id="u-body"></div>`;
       $('u-back').onclick = () => open(null); $('u-help').onclick = () => guide(chapterFor(v), v);
@@ -58,7 +58,7 @@ export function initTools(ctx) {
     $('tab-tools').scrollTop = 0;
   }
   // back: menu Alat atau 'tab:nama' tempat kembali; null berarti daftar bab
-  function guide(id, back = null) { chapter = id; from = back; open('guide'); }
+  function guide(id, back = null) { prior = null; chapter = id; from = back; open('guide'); }
   function leaveGuide() { const b = from; chapter = from = null; if (b?.startsWith('tab:')) { view = null; ctx.show(b.slice(4)); } else open(b); }
   const again = () => { if (!$('tab-tools').hidden) open(view); };
 
